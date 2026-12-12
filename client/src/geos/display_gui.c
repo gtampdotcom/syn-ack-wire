@@ -154,6 +154,38 @@ static unsigned char live(void)
     return gui_on;
 }
 
+/* Off the screen: what draws a place white and then inverts part of it (the bar, the clock, a
+ * seat's row) drew it black on white for a moment, a flash each time. Between off() and on(),
+ * GEOS draws into its background screen instead, the area copied there first (so what is drawn
+ * over only in part comes out right), and on() puts the finished area on the screen at once.
+ * Under the instruction pages GEOS draws there anyway (gui_cover): then neither does anything. */
+static struct window win;
+static unsigned char backed;
+
+static void off(unsigned char top, unsigned char bot, unsigned left, unsigned right)
+{
+    backed = dispBufferOn & ST_WR_FORE;
+    if (!backed)
+        return;
+    win.top = top;
+    win.bot = bot;
+    win.left = left;
+    win.right = right;
+    InitDrawWindow(&win);
+    ImprintRectangle();
+    dispBufferOn = ST_WR_BACK;
+}
+
+static void on(void)
+{
+    if (!backed)
+        return;
+    backed = 0;
+    dispBufferOn = ST_WR_FORE;
+    InitDrawWindow(&win);
+    RecoverRectangle();
+}
+
 /* What the places drawn often show, as a signature of what drew them (sig.s): a place is
  * drawn again only when that changes, or when everything is (`all`). */
 enum { S_REGION, S_STATUS, S_HANDLE, S_HINTS, S_SOUND, S_BAR, S_CLOCK, S_HEAD, S_HIVE };   /* 15 */
@@ -192,6 +224,7 @@ static void log_lines(void)
 {
     const unsigned char *p;
     unsigned char back = log_back + 2 - borrowed;
+    off(LY + 1, BAR_TOP - 1, 4, 314);
     box(LY + 1, BAR_TOP - 1, 4, 314, P_WHITE);
     for (i = 0; i < 3 - borrowed; ++i) {
         p = log_line(back - i);
@@ -216,6 +249,7 @@ static void log_lines(void)
         show_right(298, LY + 1);
         bold = 0;
     }
+    on();
 }
 
 static unsigned char secs;              /* the clock's */
@@ -227,6 +261,7 @@ static void clock_at(void)
         sig |= 0x8000;
     if (!fresh(S_CLOCK))
         return;
+    off(BAR_TOP, BAR_TOP + 9, BAR_R + 1, 314);
     box(BAR_TOP, BAR_TOP + 9, BAR_R + 1, 314, P_WHITE);
     if (secs) {
         bp = buf;
@@ -237,6 +272,7 @@ static void clock_at(void)
     }
     if (asking)
         invert(BAR_TOP, BAR_TOP + 9, BAR_R + 1, 314);
+    on();
 }
 
 /* The bar from info[] and ask[], and the log's lines if the room changes. */
@@ -264,6 +300,7 @@ static void bar(void)
     } else if (b) {
         log_lines();                    /* the subject changed */
     }
+    off(BAR_TOP, BAR_TOP + 9, 4, BAR_R);
     box(BAR_TOP, BAR_TOP + 9, 4, BAR_R, P_WHITE);
     if (!b) {
         px = 8;
@@ -273,6 +310,7 @@ static void bar(void)
     out(ask, ask_n, BAR_TOP + 1);
     if (asking)
         invert(BAR_TOP, BAR_TOP + 9, 4, BAR_R);
+    on();
 }
 
 static void set_info(void)
@@ -413,6 +451,7 @@ void display_hives(void)
         if (!fresh(S_HIVE + j))
             continue;
         y = 25 + 9 * j;
+        off(y - 1, y + 8, HX + 1, 314);
         box(y, y + 8, HX + 1, 314, P_WHITE);
         bold = SET_BOLD;
         bp = buf;
@@ -437,6 +476,7 @@ void display_hives(void)
             number(pr[11 + j], 0);
             show_right(H_LEFT, y);
         }
+        on();
     }
     bold = 0;
 }
@@ -452,6 +492,7 @@ void display_seat(unsigned char seat)
     }
     y = SY + 10 + 8 * seat;
     clip = 6;                           /* the next row starts at y + 7 */
+    off(y - 1, y + 6, 4, 314);
     box(y - 1, y + 6, 4, 314, P_WHITE);
     if (seat == me)
         say(">", 4, y);
@@ -459,6 +500,7 @@ void display_seat(unsigned char seat)
     if (n == SEAT_EMPTY) {
         say("-", S_NAME, y);
         clip = 7;
+        on();
         return;
     }
     bp = buf;
@@ -485,6 +527,7 @@ void display_seat(unsigned char seat)
     if (seat == turn)
         invert(y - 1, y + 6, 4, 314);
     clip = 7;
+    on();
 }
 
 /* ---------------------------------------------------------------- prompts */
@@ -628,6 +671,7 @@ void display_link(void)
         missed_more |= M_LINK;
         return;
     }
+    off(1, 11, 160, 318);
     box(1, 11, 160, 318, P_WHITE);
     bp = buf;
     textn(region, region_len);
@@ -636,10 +680,12 @@ void display_link(void)
     show_right(315, 2);
     if (!link_up)
         invert(1, 11, px - width(buf, bp - buf) - 2, 316);
+    on();
 }
 
 static const struct label menu_labels[] = {
     { "file", 6, 2, 0 },
+    { "help", 37, 2, 0 },               /* M_TITLE + 6 */
     { 0 }
 };
 
@@ -883,7 +929,10 @@ void display_title_screen(void)
     on_title = asking = 1;              /* a handle to type */
     secs = 0;                           /* no question here, so no seconds left */
     log_count = log_back = 0;           /* a new game, a new log */
-    info_n = borrowed = 0;
+    borrowed = 0;
+    bp = buf;
+    text("?: HELP");                    /* the instructions, also the help menu's */
+    set_info();
     bp = buf;
     text(refused == REFUSED_LATE ? "TOO LATE: THE LAST SEAT WAS TAKEN"
          : refused == REFUSED_HANDLE ? "THAT HANDLE IS TAKEN" : "TYPE A HANDLE, THEN RETURN");
@@ -902,13 +951,17 @@ void display_playfield(void)
 
 /* ---------------------------------------------------------------- the menu */
 
-/* One menu, file, drawn here, GEOS-like, and read from the pointer by gui_poll(): a click on its
- * title opens it, a click on an item chooses it, a click anywhere else or a key closes it. The
- * game goes on while it's open; what it would draw waits, and is drawn after, over what the menu
- * covered, put back. Move hints and sound are the title screen's (OPTION, SELECT). */
-#define M_TITLE 31                      /* the title's right end */
+/* Two menus, file and help, drawn here, GEOS-like, and read from the pointer by gui_poll(): a
+ * click on a title opens its menu, a click on an item chooses it, a click anywhere else or a key
+ * closes it. The game goes on while one is open; what it would draw waits, and is drawn after, over
+ * what the menu covered, put back. Move hints and sound are the title screen's (OPTION, SELECT). */
+#define M_TITLE 31                      /* file's title's right end, help's left */
 #define M_RIGHT 99                      /* the widest item, 30 to spare (BSW 9: "Quit to DeskTop" 69) */
 #define M_BOT   35                      /* two items, 10 apart from 14 */
+#define HM_TITLE 64                     /* help's title's right end */
+#define HM_LEFT 30                      /* its menu: one item */
+#define HM_RIGHT 120
+#define HM_BOT  25
 
 extern const unsigned char *key_queue;  /* input.c: keys to give the game, one a call */
 
@@ -918,12 +971,20 @@ static const struct label menu_items[] = {
     { "Quit to DeskTop", 12, 25, 0 },
     { 0 }
 };
+static const struct label help_items[] = {
+    { "Instructions", HM_LEFT + 12, 15, 0 },
+    { "?", HM_RIGHT - 4, 15, L_RIGHT },
+    { 0 }
+};
 static const unsigned char quit_keys[] = { K_ESC, 'Y', K_ESC, 'Y', 0 };  /* log off, then quit */
 static const unsigned char logoff_keys[] = { K_ESC, 0 };   /* the Y/N is the player's */
+static const unsigned char help_keys[] = { K_HELP, 0 };
 
-static unsigned char saved[13 * 37];    /* what the menu covers: 13 bytes by 37 lines */
+/* What a menu covers, with its shadow: 13 bytes by 37 lines, from byte 0 (file) or 3 (help). */
+static unsigned char saved[13 * 37];
 #define SV_BYTES 13
 #define SV_ROWS  37
+static unsigned char sv_at, m_left, m_right;  /* the open menu's: first byte; item highlight */
 
 static void close_menu(void)
 {
@@ -933,37 +994,49 @@ static void close_menu(void)
     menu = item = 0xFF;
     hold = 0;
     for (i = 0; i < SV_ROWS; ++i, p += SV_BYTES)
-        memcpy(BITMAP + (1 + i) * 40, p, SV_BYTES);
+        memcpy(BITMAP + (1 + i) * 40 + sv_at, p, SV_BYTES);
     if (missed) {
         missed = 0;
         refresh();
     }
 }
 
-static void open_menu(void)
+/* Menu m: 0 file, 1 help */
+static void open_menu(unsigned char m)
 {
     unsigned char *p = saved;
-    menu = 0;
+    menu = m;
     item = 0xFF;
     hold = 1;
     missed = 0;
+    sv_at = m ? HM_LEFT / 8 : 0;
     for (i = 0; i < SV_ROWS; ++i, p += SV_BYTES)
-        memcpy(p, BITMAP + (1 + i) * 40, SV_BYTES);
-    invert(1, 11, 1, M_TITLE - 1);
-    panel(12, M_BOT, 0, M_RIGHT);
-    labels(menu_items);
+        memcpy(p, BITMAP + (1 + i) * 40 + sv_at, SV_BYTES);
+    if (m) {
+        m_left = HM_LEFT;
+        m_right = HM_RIGHT;
+        invert(1, 11, M_TITLE, HM_TITLE - 1);
+        panel(12, HM_BOT, HM_LEFT, HM_RIGHT);
+        labels(help_items);
+    } else {
+        m_left = 0;
+        m_right = M_RIGHT;
+        invert(1, 11, 1, M_TITLE - 1);
+        panel(12, M_BOT, 0, M_RIGHT);
+        labels(menu_items);
+    }
 }
 
 /* The item k's line, highlighted or back */
 static void flip(unsigned char k)
 {
-    invert(14 + 10 * k, 23 + 10 * k, 1, M_RIGHT - 1);
+    invert(14 + 10 * k, 23 + 10 * k, m_left + 1, m_right - 1);
 }
 
 /* The pointer and a key (0 if none) from in_key(): what the game should take as the key. */
 unsigned char __fastcall__ gui_poll(unsigned char k, unsigned x, unsigned char y, unsigned char down)
 {
-    unsigned char click = down && !was_down, m;
+    unsigned char click = down && !was_down, m, w;
     was_down = down;
     if (!gui_on)
         return k;
@@ -980,7 +1053,7 @@ unsigned char __fastcall__ gui_poll(unsigned char k, unsigned x, unsigned char y
         return K_REGION;
     if (menu != 0xFF) {
         m = 0xFF;                       /* the item under the pointer */
-        if (x && x < M_RIGHT && y >= 14 && y < M_BOT - 1)
+        if (x > m_left && x < m_right && y >= 14 && y < (menu ? HM_BOT : M_BOT) - 1)
             m = (y - 14) / 10;
         if (m != item) {
             if (item != 0xFF)
@@ -989,19 +1062,24 @@ unsigned char __fastcall__ gui_poll(unsigned char k, unsigned x, unsigned char y
                 flip(m);
             item = m;
         }
+        w = menu;                       /* (close_menu forgets it) */
         if (k || click)
             close_menu();
-        if (click && m == 0) {          /* Log off */
+        if (!click || m == 0xFF)
+            ;
+        else if (w)                     /* Instructions */
+            key_queue = help_keys;
+        else if (m == 0) {              /* Log off */
             if (!on_title)              /* not jacked in yet: nothing to leave */
                 key_queue = logoff_keys;
-        } else if (click && m == 1) {   /* Quit to DeskTop */
+        } else {                        /* Quit to DeskTop */
             key_queue = on_title ? quit_keys + 2 : quit_keys;
         }
         return 0;
     }
     if (click && x >= 298 && y > LY && y <= LY + 16)    /* the log's arrows */
         return y <= LY + 8 ? K_UP : K_DOWN;
-    if (click && y < 12 && x < M_TITLE)
-        open_menu();
+    if (click && y < 12 && x < HM_TITLE)
+        open_menu(x >= M_TITLE);
     return k;
 }

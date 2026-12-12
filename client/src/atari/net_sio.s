@@ -21,9 +21,10 @@
 ; never a resend, as the network device has already acted on it.
 ;
 ; Under GEOS (__GEOS__: src/geos/) there is no OS: GEOS's own idle values (SKCTL 3,
-; IRQEN $C0) go back after a transfer, and the frame interrupt is off during one,
-; as GEOS's disk driver keeps it to counting frames, so its timeouts count VCOUNT
-; wrapping instead. GEOS passes on no PIA interrupt, so src/geos/frame.s reads
+; IRQEN $C0) go back after a transfer, and during one src/geos/frame.s's NMI keeps
+; GEOS's out (it takes longer than a byte) and only counts the frame and steps the
+; chord, as GEOS's disk driver keeps it to counting frames; the timeouts here count
+; VCOUNT wrapping. GEOS passes on no PIA interrupt, so src/geos/frame.s reads
 ; PROCEED's latch once a frame, before its joystick read clears it, and sets
 ; `net_ready`; the 4-second safety call counts its `geos_tick`.
 
@@ -32,9 +33,8 @@
         .import _rx_ring
 .ifdef __GEOS__
         .export net_ready
-        .import geos_tick
+        .import geos_tick, sio_busy
 RTCLOK  = geos_tick
-NMIEN   = $D40E
 VCOUNT  = $D40B
 .endif
         .importzp ptr1
@@ -296,8 +296,8 @@ sio:    lda #NDEV
         php
         sei
 .ifdef __GEOS__
-        lda #0
-        sta NMIEN               ; no frame interrupt: GEOS's takes longer than a byte
+        lda #$80
+        sta sio_busy            ; frame.s's NMI alone: GEOS's takes longer than a byte
 .endif
         lda #$28                ; channel 3 at 1.79 MHz, joined to 4: 19200 baud
         sta AUDCTL              ; (channels 3 and 4 stay at volume 0: the OS's
@@ -358,8 +358,8 @@ sio:    lda #NDEV
         sta SKCTL
         lda #KEYS
         sta IRQEN
-        lda #$40
-        sta NMIEN               ; the frame interrupt again
+        lda #0
+        sta sio_busy            ; GEOS's NMI again
 .else
         lda SSKCTL              ; the serial port, IRQs and COMMAND as the OS left them
         sta SKCTL

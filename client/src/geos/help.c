@@ -18,6 +18,7 @@
 
 void __fastcall__ help_draw(const unsigned char *page);   /* screen.s */
 void __fastcall__ gui_cover(unsigned char on);            /* display_gui.c */
+extern unsigned char snd_hold;                            /* sound.s */
 
 unsigned char helping;                  /* display_gui.c's pointer turns pages meanwhile */
 static unsigned char page[960], at;     /* the page read, and which (0: none) */
@@ -28,6 +29,7 @@ static const char nofile[] = "NO HELP FILE ON THIS DISK. ESC:EXIT";
 static unsigned char load(unsigned char n)
 {
     unsigned char ok = 0;
+    snd_hold = 1;       /* a chord waits: GEOS's disk driver may be at high speed */
     if (!name[0])
         FindFTypes(name, APPL_DATA, 1, HELP_CLASS);
     if (name[0] && !OpenRecordFile(name)) {
@@ -35,6 +37,7 @@ static unsigned char load(unsigned char n)
             ok = !ReadRecord((char *)page, sizeof page);
         CloseRecordFile();
     }
+    snd_hold = 0;
     return ok;
 }
 

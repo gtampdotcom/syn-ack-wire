@@ -9,7 +9,8 @@
 ; not NMIs), so the envelope keeps time, and net_sio.s's own SIO never touches
 ; channels 1 and 2: a chord sounds straight through a transfer. (The OS's SIO,
 ; which the instruction pages still use, turns them off; the next frame puts
-; them back.)
+; them back.) Under GEOS, src/geos/frame.s's NMI steps the chord instead, in
+; front of GEOS's own handler, so drawing and transfers don't hold it up.
 ;
 ; All chords are from B Locrian, 8-bit dividers on the 64 kHz clock:
 ; f = 63921 / (2 * (AUDF + 1)), within 10 cents from E3 to A4.
@@ -20,9 +21,22 @@
 
         .export _snd_init, _play_chord, _snd_toggle
 .ifdef __GEOS__
-        .export snd_vbi         ; src/geos/frame.s calls it once a frame
+        .export snd_vbi         ; src/geos/frame.s's NMI calls it once a frame
+        .export snd_vol         ;   and looks at these first, to be quick when quiet
+        .export _snd_hold       ; src/geos/help.c: non-zero while it reads the disk
         .export _snd_on         ; src/geos/display_gui.c's options menu shows it
         .import frame_init
+; Under GEOS all of this is in LOWCODE, below $4000: the NMI runs it every frame,
+; also while GEOS's kernal bank is switched in at $4000-$7FFF (its drawing).
+.define S_CODE   "LOWCODE"
+.define S_RODATA "LOWCODE"
+.define S_DATA   "LOWCODE"
+.define S_BSS    "LOWCODE"
+.else
+.define S_CODE   "CODE"
+.define S_RODATA "RODATA"
+.define S_DATA   "DATA"
+.define S_BSS    "BSS"
 .endif
 
 AUDF1   = $D200
@@ -49,10 +63,10 @@ F4 = 91
 G4 = 81
 A4 = 72
 
-        .data
+        .segment S_DATA
 _snd_on: .byte 1
 
-        .bss
+        .segment S_BSS
 vol:    .res 1          ; 0 = silent: the VBI leaves POKEY alone
 pitch:  .res 3          ; the chord now sounding: the held note, the two alternating
 rate:   .res 1          ;   starting volume << 4 | frames per volume step
@@ -61,8 +75,12 @@ tick:   .res 1          ; frames to the next volume step
 prio:   .res 1          ; the chord number play_chord started
 flip:   .res 1          ; which alternating note this frame: 0 or 1
 oldvbi: .res 2
+.ifdef __GEOS__
+_snd_hold: .res 1       ; non-zero: the NMI leaves the chord as it is
+snd_vol = vol
+.endif
 
-        .rodata
+        .segment S_RODATA
 ; per chord: 3 pitches (the first held, the other two alternating), starting
 ; volume << 4 | frames per volume step, next chord ($FF = none).
 ; Entries 0-6 are the chord numbers in platform.h; the rest only follow on.
@@ -78,7 +96,7 @@ chords: .byte D3, F3, A3, $62, $FF    ; 0 a spike: D minor, low, quiet and short
         .byte C4, E4, G4, $A3, 10     ; 9 ...null-route: C major...
         .byte B3, F4, A4, $AF, $FF    ; 10 ...falls to B half-diminished (root, 5th, 7th)
 
-        .code
+        .segment S_CODE
 
 _snd_init:
 .ifdef __GEOS__

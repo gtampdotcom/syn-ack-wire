@@ -977,9 +977,10 @@ make geos-atr GEOS_ATARI=../../geos-atari                  # the two disks below
   straight into the bitmap, a byte across and 8 lines down; REGION, STATUS and HANDLE (the cursor an inverse
   space), OPTION and the move hints, SELECT and the sound (SELECT redraws it: nothing else shows it), in GEOS's
   system font; and the playfield's bar along the bottom for what to do (TYPE A HANDLE, THEN RETURN, the refusals,
-  QUIT TO GEOS? Y/N, DIALING...). The menu works here too; Log off is idle and Quit asks nothing more. No static or colour.
+  QUIT TO GEOS? Y/N, DIALING...), with ?: HELP on its left. The menus work here too; Log off is idle and Quit asks
+  nothing more. No static or colour.
 - **The instructions,** on the title or mid-game: **?** or HELP (geos-atari's keyboard gives HELP as GEOS's pound
-  sign). They are the Atari's pages (`help/atari/screen/`, `GEOSHELP` in the Makefile), as one GEOS file on the GEOS
+  sign), or the **help** menu's Instructions. They are the Atari's pages (`help/atari/screen/`, `GEOSHELP` in the Makefile), as one GEOS file on the GEOS
   disk, `SYN-ACK Help` (`GEOSHELPNAME`; GEOS names are at most 16 characters and there are no folders):
   `tools/help_geos.py` makes it, a VLIR file of type APPL_DATA, a page a record (960 screen codes), with its own
   icon, the class `SYN-ACK HELP` and the game as its parent. `help.c` finds it by its class (`FindFTypes`), so a
@@ -1000,7 +1001,8 @@ make geos-atr GEOS_ATARI=../../geos-atari                  # the two disks below
   desktop client's Region menu): its number, region, pace, and the seats taken at its table out of the seats there,
   as the FujiNet lobby's PLAYERS column has them. Those come from the servers' web page, `GET /SEATS` over plain
   HTTP (port 80), read with N1 while it is free: opening the panel hangs up the title's connection (`main.c`,
-  `K_REGION`), and a pick, or Esc, dials again. **1**-**4** or a click on its line picks a region, **R** or Refresh
+  `K_REGION`), and a pick, or Esc, dials again. **1**-**4** or a click on its line picks a region; the arrows up and down, or
+  **-** and **=** without CTRL, move the highlight (from the current region) and RETURN picks it; **R** or Refresh
   reads the seats again, Esc or Cancel keeps the one there was. The title shows the name picked while it dials; the
   server's own `a` message follows. It starts at the first region (the old built-in URL's) every time. A test
   build gives `REGIONS="--config FILE --host localhost --seats-port N"`: a servers file of its own (with no
@@ -1016,9 +1018,9 @@ make geos-atr GEOS_ATARI=../../geos-atari                  # the two disks below
   a game (menus, the pages on the title and mid-game, Quit) left it untouched, so the link gives it to the program
   (`GEOSLD`).
 - **The playfield:**
-  - y 0-12, the menu bar: **file** (Log off, Quit to DeskTop), and the region and link on the right. No **geos**
-    menu or About box, and no **options** menu: move hints and sound are on the title screen and OPTION and
-    SELECT (dropped for size: 544 bytes and the About box, 843 the options menu and the code for more than one).
+  - y 0-12, the menu bar: **file** (Log off, Quit to DeskTop) and **help** (Instructions), and the region and link
+    on the right. No **geos** menu or About box, and no **options** menu: move hints and sound are on the title
+    screen and OPTION and SELECT (dropped for size: 544 bytes and the About box, 843 the options menu).
   - The board: 12x8-pixel cells, a hive's nodes inverse with its letter, in the Atari's font: `display_gui.c` makes a
     GEOS font of its $20-$5F glyphs at start-up (8 rows of 64 bytes), so a glyph can sit at any x. Your kit's digits,
     `.` and `+` as on the Atari; the last move blinks.
@@ -1058,16 +1060,24 @@ make geos-atr GEOS_ATARI=../../geos-atari                  # the two disks below
   at some places). From the byte's first pixel it's right, so `invert()` makes that one two calls: the byte's
   start to the right end, then the byte's start to just before the left end, which inverts that part back (88
   bytes).
-- **Network:** `net_sio.s`, our own SIO. GEOS's interrupt takes longer than a byte at 19200, so the frame interrupt
-  is off during a transfer (GEOS's disk driver keeps it to counting frames instead), and the timeouts count VCOUNT
-  wrapping. Afterwards SKCTL and IRQEN go back to GEOS's values (3, $C0). GEOS passes on no PIA interrupt and its
+- **Network:** `net_sio.s`, our own SIO. GEOS's interrupt takes longer than a byte at 19200, so during a transfer
+  `frame.s`'s NMI keeps it out and only counts the frame and steps the chord (GEOS's disk driver keeps it to counting
+  frames), and the timeouts count VCOUNT wrapping. Afterwards SKCTL and IRQEN go back to GEOS's values (3, $C0). GEOS passes on no PIA interrupt and its
   joystick driver reads PORTA every frame, clearing PROCEED's latch, so `frame.s`, ahead of GEOS's own routine on
   `intTopVector`, reads the latch first. The pointer stands still during a transfer.
 - **Keys:** from GEOS's keyboard queue: letters arrive lowercase, Esc as GEOS's left arrow, Shift-Delete as
   backspace, CTRL+- and CTRL+= as its up and down; OPTION held with a key sets bit 7 (GEOS's shortcut key).
-  **OPTION** (alone) move hints and **SELECT** sound, from CONSOL once a frame as on the Atari. No instruction
-  pages yet: no HELP, and the title doesn't offer them.
-- **Sound:** the Atari's chords, stepped by `frame.s`; they hold still during a transfer (no frame interrupt).
+  **OPTION** (alone) move hints and **SELECT** sound, from CONSOL once a frame as on the Atari; **?** or HELP the
+  instruction pages.
+- **Sound:** the Atari's chords, stepped every frame by `frame.s`'s NMI, which goes in front of GEOS's handler
+  (`$FFFA`): GEOS skips `intTopVector` while its kernal bank is in, which is whenever it draws, and the game draws
+  most just as a chord starts, so stepped from there (and stopped during transfers) a chord's arpeggio stuck on one
+  note and its fade held: choppy, and too long. The NMI, `sound.s` and what they touch are in LOWCODE, below the
+  bank's $4000-$7FFF. While the instruction pages read the disk (GEOS's driver may be at high speed) a chord holds.
+- **Off the screen:** what is drawn white and then inverted in part (the bar and its clock, the log's lines, a seat's
+  row, a hive's line, the link) is drawn in GEOS's background screen, the area copied there first
+  (`ImprintRectangle`), and put on the screen finished (`RecoverRectangle`): drawn on the screen, it showed black on
+  white for a moment, a flash each second on the clock.
 - **In assembly** (`draw.s`), for the room: the helpers everything is drawn with (`box`, `invert`, `panel`,
   `put`, `text`, `number`, `width`, `out`, `show`, `show_right`, `say`, the Atari glyph), with their C prototypes
   unchanged, and two short loops that draw a screen's fixed panels and labels from tables in `display_gui.c`.
@@ -1119,7 +1129,7 @@ make geos-atr GEOS_ATARI=../../geos-atari                  # the two disks below
 | `snow.s` | 74 | + 48 rodata (masks), 3 bss: the title's static, also from the deferred VBI |
 | `dli.s` | 133 | the color bands' DLI handler and its display list switch (117 before the title's purple) |
 | **geos** (2026-11-03, cc65 `geos-cbm`) | | |
-| `synack.cvt` | 19193 | whole GEOS file (header and directory entry included); loads at $0500, 4.6K bss to $602C, the stack at $7E00 (19023 before the region's frame and START label, 17294 before the region panel, 17270 with the pages on the title only, 16488 before the instruction pages, 16345 before the bar was plain while nothing asks, 17185 with the options menu, 17801 with the helpers in C, 18345 with the About box, 18133 with the Atari's text title, 12138 with the text playfield too) |
+| `synack.cvt` | 19898 | whole GEOS file (header and directory entry included); loads at $0500, 4.6K bss to $62EE, the stack at $7E00 (19193 before the chords' NMI, the help menu, drawing off the screen and the region panel's arrows, 19023 before the region's frame and START label, 17294 before the region panel, 17270 with the pages on the title only, 16488 before the instruction pages, 16345 before the bar was plain while nothing asks, 17185 with the options menu, 17801 with the helpers in C, 18345 with the About box, 18133 with the Atari's text title, 12138 with the text playfield too) |
 | `display_gui.c` | 6379 | the title and the playfield, the menu about 0.6K of it: + 1243 rodata (364 of title art; the fixed panels and labels), 1359 bss (the Atari font as a GEOS font, 714; what the menu covers, 481; the bar's two lines) |
 | `help.c` | 365 | + 49 rodata, 984 bss (a page, 960): the instruction pages, read with GEOS's file calls (about 70 bytes of geos-cbm.lib's); `screen.s` draws them (138) |
 | `region.c` | 1130 | + 318 rodata (the regions, their paces and devicespecs), 17 bss: the region panel, GET /SEATS and its parsing |

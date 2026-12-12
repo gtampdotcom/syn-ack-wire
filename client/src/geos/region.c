@@ -3,7 +3,8 @@
  * (regions_tab.h, from server/servers.fly.toml by tools/gen_regions.py), its pace and the seats taken
  * at its table out of the seats there, as the FujiNet lobby's PLAYERS column has them. Those come
  * from the servers' web page, GET /SEATS ("CHIBA-GRID-7 2 6", a line each), read with N1 as HTTP
- * while nothing else is on it. 1-4 or a click picks a region (the title dials it), R or Refresh
+ * while nothing else is on it. 1-4 or a click picks a region (the title dials it); the arrows up
+ * and down, or - and = without CTRL, move the highlight and RETURN picks that one; R or Refresh
  * reads the seats again, Esc or Cancel keeps the one there was. Drawing behind it waits
  * (display_gui.c's gui_hold); the title is drawn again after. */
 #include <string.h>
@@ -43,6 +44,7 @@ static const char *const name[NREGIONS] = REGION_NAMES;
 static const char *const pace[NREGIONS] = REGION_PACES;
 static const char *const url[NREGIONS] = REGION_URLS;
 static unsigned char cur, taken[NREGIONS], seats[NREGIONS];   /* seats 0: not known */
+static unsigned char sel;               /* the one highlighted: RETURN picks it */
 
 const char *region_url(void)
 {
@@ -81,7 +83,7 @@ static void fetch(void)
     }
 }
 
-/* Region i's line: its number, name, pace and seats; the one picked the other way round. */
+/* Region i's line: its number, name, pace and seats; the one highlighted the other way round. */
 static void line(unsigned char i)
 {
     unsigned char y = ROW0 + 11 * i;
@@ -100,7 +102,7 @@ static void line(unsigned char i)
         put('-');
     }
     show_right(RIGHT - 8, y);
-    if (i == cur)
+    if (i == sel)
         invert(y - 1, y + 8, LEFT + 3, RIGHT - 3);
 }
 
@@ -120,8 +122,9 @@ static void button(const char *s, unsigned x)
 
 void __fastcall__ region_pick(unsigned char (*key)(void))
 {
-    unsigned char k;
+    unsigned char k, was;
     gui_hold(1);
+    sel = cur;
     panel(TOP, BOT, LEFT, RIGHT);
     bold = SET_BOLD;
     say("REGION", LEFT + 20, TOP + 3);
@@ -141,6 +144,19 @@ void __fastcall__ region_pick(unsigned char (*key)(void))
                 k = '1' + (gui_y - ROW0 + 1) / 11;
             else if (gui_y >= BTN && gui_y <= BTN + 11)
                 k = gui_x < 160 ? 'R' : K_ESC;
+        }
+        if (k == K_UP || k == '-' || k == K_DOWN || k == '=') {
+            was = sel;
+            if (k == K_UP || k == '-') {
+                if (sel)
+                    --sel;
+            } else if (sel < NREGIONS - 1) {
+                ++sel;
+            }
+            line(was);
+            line(sel);
+        } else if (k == K_RETURN) {
+            k = '1' + sel;
         }
         if (k == 'R') {
             fetch();

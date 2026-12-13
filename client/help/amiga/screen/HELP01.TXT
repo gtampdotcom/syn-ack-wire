@@ -19,6 +19,6 @@ against each other. That is, until a
 null-route ends the gig.
 
 Turn pages with < > or the arrow keys.
-ESC goes back to the title.
+ESC exits the instructions.
 
 {                ESC:EXIT         NEXT ->}

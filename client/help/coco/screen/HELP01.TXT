@@ -19,6 +19,6 @@ against each other. That is, until a
 null-route ends the gig.
 
 Turn pages with < > or the arrow keys.
-BREAK goes back to the title.
+BREAK exits the instructions.
 
 {               BREAK:EXIT        NEXT ->}

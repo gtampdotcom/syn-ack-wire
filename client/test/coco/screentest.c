@@ -99,7 +99,7 @@ static const char *help_rows[ROWS] = {
     "null-route ends the gig.",
     0,
     "Turn pages with < > or the arrow keys.",
-    "ESC goes back to the title.",
+    "ESC exits the instructions.",
     0,
     "{                ESC:EXIT         NEXT ->}",
 };

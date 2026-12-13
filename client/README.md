@@ -1023,7 +1023,7 @@ make geos-atr GEOS_ATARI=../../geos-atari                  # the two disks below
     screen and OPTION and SELECT (dropped for size: 544 bytes and the About box, 843 the options menu).
   - The board: 12x8-pixel cells, a hive's nodes inverse with its letter, in the Atari's font: `display_gui.c` makes a
     GEOS font of its $20-$5F glyphs at start-up (8 rows of 64 bytes), so a glyph can sit at any x. Your kit's digits,
-    `.` and `+` as on the Atari; the last move blinks.
+    `.` and `+` as on the Atari, and the rows' numbers and columns' letters too; the last move blinks.
   - HIVES: letter, nodes (inverse when Black ICE), the name in mixed case (`SYN_MIXED`, from `theme.toml`), and
     while you buy, PRICE and LEFT. The NETRUNNER panel: all six seats, the turn's inverse.
   - The log, three lines, with arrows at its right to step back through the history (and `^ n` while back), then
@@ -1129,7 +1129,7 @@ make geos-atr GEOS_ATARI=../../geos-atari                  # the two disks below
 | `snow.s` | 74 | + 48 rodata (masks), 3 bss: the title's static, also from the deferred VBI |
 | `dli.s` | 133 | the color bands' DLI handler and its display list switch (117 before the title's purple) |
 | **geos** (2026-11-03, cc65 `geos-cbm`) | | |
-| `synack.cvt` | 19898 | whole GEOS file (header and directory entry included); loads at $0500, 4.6K bss to $62EE, the stack at $7E00 (19193 before the chords' NMI, the help menu, drawing off the screen and the region panel's arrows, 19023 before the region's frame and START label, 17294 before the region panel, 17270 with the pages on the title only, 16488 before the instruction pages, 16345 before the bar was plain while nothing asks, 17185 with the options menu, 17801 with the helpers in C, 18345 with the About box, 18133 with the Atari's text title, 12138 with the text playfield too) |
+| `synack.cvt` | 19836 | whole GEOS file (header and directory entry included); loads at $0500, 4.6K bss to $62B0, the stack at $7E00 (19898 before the grid's letters in the Atari's font, 19193 before the chords' NMI, the help menu, drawing off the screen and the region panel's arrows, 19023 before the region's frame and START label, 17294 before the region panel, 17270 with the pages on the title only, 16488 before the instruction pages, 16345 before the bar was plain while nothing asks, 17185 with the options menu, 17801 with the helpers in C, 18345 with the About box, 18133 with the Atari's text title, 12138 with the text playfield too) |
 | `display_gui.c` | 6379 | the title and the playfield, the menu about 0.6K of it: + 1243 rodata (364 of title art; the fixed panels and labels), 1359 bss (the Atari font as a GEOS font, 714; what the menu covers, 481; the bar's two lines) |
 | `help.c` | 365 | + 49 rodata, 984 bss (a page, 960): the instruction pages, read with GEOS's file calls (about 70 bytes of geos-cbm.lib's); `screen.s` draws them (138) |
 | `region.c` | 1130 | + 318 rodata (the regions, their paces and devicespecs), 17 bss: the region panel, GET /SEATS and its parsing |

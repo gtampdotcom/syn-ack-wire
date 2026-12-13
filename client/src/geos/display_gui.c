@@ -818,11 +818,8 @@ static void repaint(void)
     panels(field_panels);
     labels(field_labels);
     /* the board */
-    for (j = 0; j < RULE_COLS; ++j) {
-        bp = buf;
-        put('A' + j);
-        show(BX + CW * j + (CW - width(buf, 1)) / 2, 15);
-    }
+    for (j = 0; j < RULE_COLS; ++j)     /* the Atari's glyphs, as the rows' and the nodes' */
+        rom('A' + j, 15, BX + CW * j + (CW - 8) / 2);
     for (j = 0; j < RULE_ROWS; ++j)
         rom('0' + j, BY + CH * j, 4);
     for (j = 0; j < NODES; ++j)
